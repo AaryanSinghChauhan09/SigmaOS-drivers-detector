@@ -3,7 +3,7 @@ name = "SigmaOS-mint-drivers-detector"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Driver detector for SigmaOS inspired by Linux Mint"
+description = "Driver detector for SigmaOS SigmaOS-native component"
 upstream = []
 
 [contract]
