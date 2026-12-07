@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use mint_drivers_detector::{Driver, Event, MintDriversDetector};
+use drivers_detector::{Driver, DriversDetectorStore, Event};
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-drivers-detector: {msg}");
@@ -81,7 +81,7 @@ fn main() -> ExitCode {
         Ok(v) => v,
         Err(code) => return code,
     };
-    let mut store = match MintDriversDetector::load_from(&path) {
+    let mut store = match DriversDetectorStore::load_from(&path) {
         Ok(s) => s,
         Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
     };

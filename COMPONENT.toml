@@ -1,9 +1,9 @@
 [component]
-name = "SigmaOS-mint-drivers-detector"
+name = "SigmaOS-drivers-detector"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Driver detector for SigmaOS SigmaOS-native component"
+description = "Driver detector for SigmaOS"
 upstream = []
 
 [contract]
