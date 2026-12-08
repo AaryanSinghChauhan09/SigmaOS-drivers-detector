@@ -1,164 +1,75 @@
-//! SigmaOS-drivers-detector — CLI over the persistent driver store.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! sigmaos-drivers — device/driver binding inventory CLI.
 //!
-//! Commands:
-//!   driver add <id> <name> [kind] [detail]
-//!   driver list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//! Usage:
+//!   sigmaos-drivers list [pci|usb]
+//!   sigmaos-drivers unbound           # devices with no driver
+//!   sigmaos-drivers drivers           # driver→count histogram
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_DRIVERS_DETECTOR_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/drivers-detector.db`.
+//! Env SIGMAOS_SYSFS overrides /sys.
 
+use drivers_detector as lib;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use drivers_detector::{Driver, DriversDetectorStore, Event};
-
-fn fail(msg: impl std::fmt::Display) -> ExitCode {
-    eprintln!("sigmaos-drivers-detector: {msg}");
-    ExitCode::FAILURE
-}
-
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-drivers-detector [--store PATH] <command>\n\
-         \n\
-         commands:\n\
-         \x20 driver add <id> <name> [kind] [detail]\n\
-         \x20 driver list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
-    );
-    std::process::exit(2);
-}
-
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_DRIVERS_DETECTOR_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/drivers-detector.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/drivers-detector.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("drivers-detector.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+fn sysfs() -> PathBuf {
+    PathBuf::from(std::env::var("SIGMAOS_SYSFS").unwrap_or_else(|_| "/sys".into()))
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
-        usage();
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        eprintln!("usage: sigmaos-drivers <list|unbound|drivers> [bus]");
+        return ExitCode::from(2);
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
+    let s = sysfs();
+    let bus = args.get(2).map(String::as_str);
+    let devs = match bus {
+        Some("pci") => lib::scan_bus("pci", &s.join("bus/pci/devices")),
+        Some("usb") => lib::scan_bus("usb", &s.join("bus/usb/devices")),
+        _ => lib::scan_all(&s),
     };
-    let mut store = match DriversDetectorStore::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "driver" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_driver(Driver {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
-                }
+    match args[1].as_str() {
+        "list" => {
+            for d in &devs {
+                let drv = d.driver.as_deref().unwrap_or("-");
+                let vend = lib::pci_vendor_name(&d.vendor).unwrap_or("");
+                println!(
+                    "{:<5} {:<16} {:<10} {:<10} {:<20} {}",
+                    d.bus, d.id, d.vendor, d.device, drv, vend
+                );
             }
-            Some("list") => {
-                for it in store.drivers() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
-            }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
-                }
-            }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
-            }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("drivers: {}", store.driver_count());
-            println!("events: {}", store.event_count());
+            println!("{} device(s)", devs.len());
+            ExitCode::SUCCESS
         }
-        _ => usage(),
-    }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
+        "unbound" => {
+            let u = lib::unbound(&devs);
+            for d in &u {
+                println!(
+                    "{} {} vendor={} device={} modalias={}",
+                    d.bus,
+                    d.id,
+                    d.vendor,
+                    d.device,
+                    d.modalias.as_deref().unwrap_or("-")
+                );
+            }
+            println!("{} unbound device(s)", u.len());
+            if u.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        "drivers" => {
+            for (drv, n) in lib::driver_histogram(&devs) {
+                println!("{n:>4} {drv}");
+            }
+            ExitCode::SUCCESS
+        }
+        _ => {
+            eprintln!("usage: sigmaos-drivers <list|unbound|drivers> [bus]");
+            ExitCode::from(2)
         }
     }
-    ExitCode::SUCCESS
 }
