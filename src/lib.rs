@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-drivers-detector — PCI/USB device + driver binding audit.
 //!
 //! Reads /sys/bus/pci/devices and /sys/bus/usb/devices: vendor:device
