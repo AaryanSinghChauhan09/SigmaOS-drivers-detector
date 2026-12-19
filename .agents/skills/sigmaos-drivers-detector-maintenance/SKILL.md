@@ -1,6 +1,6 @@
 ---
 name: sigmaos-drivers-detector-maintenance
-description: Maintain SigmaOS-drivers-detector (system): Driver detector for SigmaOS
+description: "Maintain SigmaOS-drivers-detector (system): Driver detector for SigmaOS"
 ---
 
 # SigmaOS-drivers-detector Maintenance & Parity Skill
