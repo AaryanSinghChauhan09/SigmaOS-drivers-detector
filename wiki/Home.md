@@ -1,6 +1,6 @@
 # SigmaOS-drivers-detector
 
-Driver detector for SigmaOS SigmaOS-native component
+Driver detector for SigmaOS.
 
 ## Overview
 
