@@ -6,7 +6,7 @@ Driver detector for SigmaOS
 
 SigmaOS-drivers-detector is a SigmaOS component. **Language:** rust · **Tier:** 2 · **Stability:** beta
 
-**Provides:** `component`
+**Provides:** `sigmaos-drivers-detector`
 
 **Depends on:** `SigmaOS-system`
 
