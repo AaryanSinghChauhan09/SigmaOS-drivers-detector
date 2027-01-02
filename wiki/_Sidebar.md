@@ -1,6 +1,7 @@
 ## SigmaOS-drivers-detector
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-drivers-detector — Development Plan
 - [drivers-detector_Wiki](drivers-detector_Wiki.md) — SigmaOS-drivers-detector Component Wiki
 
 ## Fleet
